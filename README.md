@@ -5,20 +5,6 @@ A fun way to learn distributed auth, chaos testing and formal verification.
 
 **Break it, and watch the referee.**
 
-## How it maps to Auth0
-
-| Festival | Auth0 |
-|---|---|
-| Wristband (10 min) | Access token |
-| Voucher | Refresh token |
-| Swap voucher for new wristband + voucher | Refresh token rotation |
-| Voucher used twice cancels the chain | Reuse detection |
-| VIP pass | Scope |
-| Security bans a fan | Revocation |
-| Wristband colour changes | Signing key rotation |
-| Stage guard | API checking JWTs |
-| Thief | Attacker with a stolen token |
-
 ## Architecture
 
 Microservices in one monorepo. Services talk **only** through messages defined in `contracts`.

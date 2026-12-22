@@ -30,17 +30,6 @@ const KEY_HEX: Record<string, string> = {
   teal: "#2ee6d6",
 };
 
-const AUTH0_MAP: [string, string][] = [
-  ["🎟️ Wristband", "Access token"],
-  ["🧾 Voucher", "Refresh token"],
-  ["🔁 Swap", "Refresh token rotation"],
-  ["⭐ VIP", "Scope"],
-  ["⛔ Ban", "Revocation"],
-  ["🎨 Colour change", "Signing key rotation"],
-  ["💂 Stage guard", "API checking JWTs"],
-  ["🦹 Thief", "Attacker"],
-];
-
 function fmtClock(ms: number) {
   const s = Math.floor(ms / 1000);
   const m = Math.floor(s / 60);
@@ -443,17 +432,6 @@ export default function Page() {
 
       {/* 8. Footer */}
       <footer className="card footer">
-        <h2>🔐 How it maps to Auth0</h2>
-        <table className="map">
-          <tbody>
-            {AUTH0_MAP.map(([a, b]) => (
-              <tr key={a}>
-                <td>{a}</td>
-                <td>{b}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
         <a className="gh" href="https://github.com/vidhyaranganathan/festpass" target="_blank" rel="noreferrer">
           Source on GitHub ↗
         </a>
