@@ -3,13 +3,13 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "FestPass 🎪",
-  description: "Login for a 3-region festival. Break it, and watch the referee.",
+  description: "A music festival running in three regions, in your browser. Watch every message move, and stir up some chaos.",
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#0d0618",
+  themeColor: "#0a0820",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

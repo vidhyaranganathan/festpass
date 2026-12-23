@@ -1,9 +1,7 @@
 # FestPass 🎪
 
 Login and access for a music festival with stages in 3 regions (US, EU, APAC).
-A fun way to learn distributed auth, chaos testing and formal verification.
-
-**Break it, and watch the referee.**
+Log in, swap vouchers, move between stages, and see how the regions keep in sync.
 
 ## Architecture
 
@@ -18,11 +16,10 @@ services/
   auth/        issues wristbands and vouchers, rotation, reuse detection, bans, keys
   gate/        stage guards: check wristbands locally
   sync/        copies auth changes to other regions
-  referee/     reads the event log and flags broken rules
 apps/
-  web/         the game page (Next.js)
-  cli/         headless runs for many seeds
-tests/         happy-path system tests
+  web/         the festival page (Next.js)
+  cli/         headless runs that write the event log
+tests/         system tests
 ```
 
 Each region runs its own `auth`, `gate` and `sync`:
@@ -36,30 +33,17 @@ Each region runs its own `auth`, `gate` and `sync`:
 Everything runs on **virtual time from one seed**: the same seed replays the exact same run.
 This is deterministic simulation testing (DST).
 
-## The rules (checked by the referee)
+## Logs
 
-| | Rule |
-|---|---|
-| R1 | A banned fan gets into no stage after 30 seconds |
-| R2 | Each voucher works only once |
-| R3 | The VIP stage never admits a non-VIP |
-| R4 | A colour change never turns away a valid wristband |
-| R5 | An honest fan is never locked out by their own retry |
-
-## Version 1: built the straightforward way, on purpose
-
-The happy-path system tests all pass. Under chaos, every rule breaks.
-Known weak spots are marked `NAIVE` in the code. Finding and fixing them properly
-(with TLA+) is the next phase.
+Every request and message is logged as one JSON line, with a trace id that follows a request
+across services and regions. Download it from the page, or write it from the CLI.
 
 ## Run it
 
 ```bash
 npm install
-npm test                       # happy-path system tests
-npm run sim -- --seed 42 --minutes 60 --chaos 2          # one chaotic run
-npm run sim -- --seed 1 --seeds 50 --minutes 60 --chaos 1 # 50 seeds
-npm run sim -- --seed 42 --out events.jsonl               # save the event log
+npm test                       # system tests
+npm run sim -- --seed 42 --minutes 60 --chaos 2 --out events.jsonl   # headless run, writes the log
 npm run dev                    # game page on http://localhost:3000
 ```
 

@@ -19,10 +19,9 @@ import { Clock, mulberry32, type Service, type ServiceCtx } from "@festpass/runt
 import { createAuth } from "@festpass/auth";
 import { createGate } from "@festpass/gate";
 import { createSync } from "@festpass/sync";
-import { Referee, RULES, type RuleId, type Violation } from "@festpass/referee";
 
-export { RULES, REGIONS };
-export type { RuleId, Violation, Region, LogEvent };
+export { REGIONS };
+export type { Region, LogEvent };
 
 const BASE_LAG: Record<string, number> = {
   "US-EU": 80,
@@ -59,7 +58,7 @@ export interface WorldOptions {
   fanCount?: number;
   /** Fan ids that start as VIP. Default: the first two fans. */
   vipFans?: string[];
-  /** Keep at most this many events in memory (the referee still sees all). */
+  /** Keep at most this many events in memory. */
   maxEvents?: number;
 }
 
@@ -69,6 +68,25 @@ interface RegionState {
   restarts: number;
   services: Record<"auth" | "gate" | "sync", Service>;
 }
+
+/** A message on its way, for animation. Regions are where it left from and goes to. */
+export interface InFlight {
+  id: number;
+  from: Address;
+  to: Address;
+  fromRegion: Region;
+  toRegion: Region;
+  type: string;
+  sentAt: number;
+  arriveAt: number;
+  actor: string;
+}
+
+export type PlayerAction =
+  | { type: "login" }
+  | { type: "swap" }
+  | { type: "move"; region: Region }
+  | { type: "enter"; stage: Stage };
 
 export interface FanView {
   id: string;
@@ -81,6 +99,8 @@ export interface FanView {
   lockouts: number;
   bannedNotice: boolean;
   targeted: boolean;
+  isPlayer: boolean;
+  pending?: string;
 }
 
 export interface Snapshot {
@@ -97,8 +117,9 @@ export interface Snapshot {
   }[];
   fans: FanView[];
   thief: { armedOn?: string; holding: boolean; region: Region };
-  counts: Record<RuleId, number>;
-  violations: Violation[];
+  inFlight: InFlight[];
+  recentDrops: { from: Region; to: Region; reason: string; t: number }[];
+  players: string[];
   eventCount: number;
 }
 
@@ -112,6 +133,8 @@ class Fan {
   status = "arriving";
   lockouts = 0;
   bannedNotice = false;
+  /** A real person controls this fan. */
+  manual = false;
   private reqSeq = 0;
 
   constructor(
@@ -159,7 +182,40 @@ class Fan {
     });
   }
 
+  /** A real person's action. Same requests as a simulated fan. */
+  act(a: PlayerAction): string | undefined {
+    if (this.pending && a.type !== "move") return "Still waiting for a reply";
+    const now = this.w.clock.now;
+    if (this.wristband && this.wristband.exp <= now) this.wristband = undefined;
+    switch (a.type) {
+      case "login":
+        this.status = "logging in";
+        this.request(`${this.region}/auth`, { type: "Login", fan: this.id });
+        return;
+      case "swap": {
+        if (!this.voucher) return "No voucher to swap. Log in first";
+        this.status = "swapping voucher";
+        const trace = this.w.newTrace();
+        this.w.thiefWatch(this, this.voucher, trace);
+        this.request(`${this.region}/auth`, { type: "Refresh", voucher: this.voucher }, trace);
+        return;
+      }
+      case "move":
+        if (a.region === this.region) return;
+        this.w.log({ kind: "travel", fan: this.id, from: this.region, to: a.region });
+        this.region = a.region;
+        this.status = `arrived in ${a.region}`;
+        return;
+      case "enter":
+        if (!this.wristband) return "No wristband. Log in or swap your voucher";
+        this.status = `entering ${a.stage}`;
+        this.request(`${this.region}/gate`, { type: "Enter", wristband: this.wristband, stage: a.stage });
+        return;
+    }
+  }
+
   think() {
+    if (this.manual) return;
     this.scheduleThink();
     if (this.pending) return;
     const now = this.w.clock.now;
@@ -240,7 +296,9 @@ export class World {
   clock = new Clock();
   rng: () => number;
   events: LogEvent[] = [];
-  referee: Referee;
+  private inFlight = new Map<number, InFlight>();
+  private drops: { from: Region; to: Region; reason: string; t: number }[] = [];
+  private players = new Set<string>();
   regions = {} as Record<Region, RegionState>;
   fans = new Map<string, Fan>();
   wifiDrop = 0;
@@ -255,7 +313,6 @@ export class World {
   constructor(opts: WorldOptions) {
     this.rng = mulberry32(opts.seed);
     this.maxEvents = opts.maxEvents ?? 20_000;
-    this.referee = new Referee((v) => this.log({ kind: "violation", rule: v.rule, message: v.message, fan: v.fan, traceId: v.traceId }));
     const n = Math.min(opts.fanCount ?? 6, FAN_NAMES.length);
     const ids = FAN_NAMES.slice(0, n).map(([name]) => name.toLowerCase());
     this.vipFans = opts.vipFans ?? ids.slice(0, 2);
@@ -289,7 +346,6 @@ export class World {
     const ev = { t: this.clock.now, ...e } as LogEvent;
     if (this.events.length >= this.maxEvents) this.events.shift();
     this.events.push(ev);
-    if (ev.kind !== "violation") this.referee.observe(ev);
     for (const l of this.listeners) l(ev);
   }
 
@@ -308,8 +364,9 @@ export class World {
 
   send(e: Omit<Envelope, "id" | "sentAt">): void {
     const env: Envelope = { ...e, id: ++this.envSeq, sentAt: this.clock.now };
-    const fromR = this.where(env.from);
     const toR = this.where(env.to);
+    // The organizer talks to each booth directly, on site.
+    const fromR = env.from === "admin" ? toR : this.where(env.from);
     const toFan = env.to.startsWith("fan/") || env.to === "thief";
     const fromFan = env.from.startsWith("fan/") || env.from === "thief" || env.from === "admin";
     const base = { traceId: env.traceId, actor: env.actor, from: env.from, to: env.to, type: env.msg.type };
@@ -321,18 +378,33 @@ export class World {
       // Only sync traffic crosses regions.
       if (this.regions[fromR].cut || this.regions[toR].cut) {
         this.log({ kind: "msg_dropped", ...base, reason: "region cut off" });
+        this.drops.push({ from: fromR, to: toR, reason: "region cut off", t: this.clock.now });
         return;
       }
       delay = BASE_LAG[`${fromR}-${toR}`] + this.regions[fromR].lagMs + this.regions[toR].lagMs + this.rng() * 40;
     }
     if (env.to.startsWith("fan/") && this.rng() < this.wifiDrop) {
       this.log({ kind: "msg_dropped", ...base, reason: "festival wifi" });
+      this.drops.push({ from: fromR, to: toR, reason: "festival wifi", t: this.clock.now });
       return;
     }
+    if (this.drops.length > 200) this.drops = this.drops.filter((d) => this.clock.now - d.t < 1_500);
+    this.inFlight.set(env.id, {
+      id: env.id,
+      from: env.from,
+      to: env.to,
+      fromRegion: fromR,
+      toRegion: toR,
+      type: env.msg.type,
+      sentAt: env.sentAt,
+      arriveAt: this.clock.now + delay,
+      actor: env.actor,
+    });
     this.clock.schedule(delay, () => this.deliver(env));
   }
 
   private deliver(env: Envelope): void {
+    this.inFlight.delete(env.id);
     this.log({
       kind: "msg",
       traceId: env.traceId,
@@ -366,6 +438,29 @@ export class World {
       log: (kind, data) =>
         this.log({ kind, region, service: self.split("/")[1], traceId: env.traceId, actor: env.actor, ...data }),
     };
+  }
+
+  // ---------- players ----------
+
+  /** A real person joins as a fan. Returns their fan id. */
+  join(name: string, emoji: string, region: Region): string {
+    const base = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 16) || "guest";
+    let id = base;
+    for (let i = 2; this.fans.has(id); i++) id = `${base}-${i}`;
+    const fan = new Fan(id, name.trim() || "Guest", emoji, region, this);
+    fan.manual = true;
+    fan.status = "just arrived";
+    this.fans.set(id, fan);
+    this.players.add(id);
+    this.log({ kind: "player_joined", fan: id, region });
+    return id;
+  }
+
+  playerAct(id: string, a: PlayerAction): string | undefined {
+    const fan = this.fans.get(id);
+    if (!fan?.manual) return "Not a player";
+    this.log({ kind: "player_action", fan: id, action: a.type, ...("region" in a ? { to: a.region } : {}), ...("stage" in a ? { stage: a.stage } : {}) });
+    return fan.act(a);
   }
 
   // ---------- thief ----------
@@ -472,10 +567,13 @@ export class World {
         lockouts: f.lockouts,
         bannedNotice: f.bannedNotice,
         targeted: this.thief.armedOn === f.id,
+        isPlayer: f.manual,
+        pending: f.pending?.msg.type,
       })),
       thief: { armedOn: this.thief.armedOn, holding: Boolean(this.thief.wristband), region: this.thief.region },
-      counts: { ...this.referee.counts },
-      violations: this.referee.violations.slice(-50),
+      inFlight: [...this.inFlight.values()],
+      recentDrops: this.drops.filter((d) => now - d.t < 1_500),
+      players: [...this.players],
       eventCount: this.events.length,
     };
   }

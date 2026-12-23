@@ -10,7 +10,6 @@
     "@festpass/runtime": "*",
     "@festpass/auth": "*",
     "@festpass/gate": "*",
-    "@festpass/sync": "*",
-    "@festpass/referee": "*"
+    "@festpass/sync": "*"
   }
 }

@@ -34,10 +34,16 @@ describe("FestPass happy paths", () => {
     expect(relogins.length).toBe(0);
   });
 
-  it("with no chaos, the referee stays quiet", () => {
+  it("a real person can join, log in and get into a stage", () => {
     const w = createWorld({ seed: 5 });
-    w.advance(60 * 60_000);
-    expect(w.referee.violations).toEqual([]);
+    const me = w.join("Vid", "🙋🏽‍♀️", "EU");
+    w.playerAct(me, { type: "login" });
+    w.advance(2_000);
+    w.playerAct(me, { type: "enter", stage: "main" });
+    w.advance(2_000);
+    const mine = w.events.filter((e) => e.fan === me);
+    expect(mine.some((e) => e.kind === "login_ok")).toBe(true);
+    expect(mine.some((e) => e.kind === "admitted")).toBe(true);
   });
 
   it("same seed gives the exact same run", () => {

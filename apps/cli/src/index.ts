@@ -1,6 +1,7 @@
-// Headless run: npm run sim -- --seed 42 --minutes 30 --chaos 1 --out events.jsonl
+// Headless run that writes the event log.
+// npm run sim -- --seed 42 --minutes 30 --chaos 1 --out events.jsonl
 import { writeFileSync } from "node:fs";
-import { createWorld, scheduleChaos, RULES, type RuleId } from "@festpass/world";
+import { createWorld, scheduleChaos } from "@festpass/world";
 
 function arg(name: string, def: string): string {
   const i = process.argv.indexOf(`--${name}`);
@@ -10,32 +11,14 @@ function arg(name: string, def: string): string {
 const seed = Number(arg("seed", "42"));
 const minutes = Number(arg("minutes", "30"));
 const chaos = Number(arg("chaos", "1")) as 0 | 1 | 2;
-const out = arg("out", "");
-const seeds = Number(arg("seeds", "1"));
+const out = arg("out", `events-seed${seed}.jsonl`);
 
-const totals: Record<RuleId, number> = { R1: 0, R2: 0, R3: 0, R4: 0, R5: 0 };
-const firstFail: Partial<Record<RuleId, number>> = {};
+const w = createWorld({ seed, maxEvents: Number.MAX_SAFE_INTEGER });
+scheduleChaos(w, chaos, minutes);
+w.advance(minutes * 60_000);
+writeFileSync(out, w.exportJsonl());
 
-for (let s = seed; s < seed + seeds; s++) {
-  const w = createWorld({ seed: s });
-  scheduleChaos(w, chaos, minutes);
-  w.advance(minutes * 60_000);
-  for (const k of Object.keys(totals) as RuleId[]) {
-    totals[k] += w.referee.counts[k];
-    if (w.referee.counts[k] > 0 && firstFail[k] === undefined) firstFail[k] = s;
-  }
-  if (out && s === seed) writeFileSync(out, w.exportJsonl());
-  if (seeds === 1) {
-    console.log(`seed ${s}: ${w.events.length} events, ${w.referee.violations.length} whistles`);
-    for (const v of w.referee.violations.slice(0, 10)) {
-      console.log(`  [${v.rule}] t=${Math.round(v.t / 1000)}s ${v.message} (trace ${v.traceId})`);
-    }
-  }
-}
-
-console.log(`\n${seeds} run(s), ${minutes} min each, chaos level ${chaos}`);
-for (const k of Object.keys(RULES) as RuleId[]) {
-  const mark = totals[k] === 0 ? "ok " : "🚨 ";
-  const first = firstFail[k] !== undefined ? ` (first seen with seed ${firstFail[k]})` : "";
-  console.log(`${mark} ${k} ${RULES[k]}: ${totals[k]}${first}`);
-}
+const kinds = new Map<string, number>();
+for (const e of w.events) kinds.set(e.kind, (kinds.get(e.kind) ?? 0) + 1);
+console.log(`seed ${seed}, ${minutes} min, chaos level ${chaos}: ${w.events.length} events -> ${out}`);
+for (const [k, n] of [...kinds].sort((a, b) => b[1] - a[1])) console.log(`  ${k.padEnd(20)} ${n}`);

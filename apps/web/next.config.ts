@@ -8,7 +8,6 @@ const nextConfig: NextConfig = {
     "@festpass/auth",
     "@festpass/gate",
     "@festpass/sync",
-    "@festpass/referee",
   ],
 };
 
