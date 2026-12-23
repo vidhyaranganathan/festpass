@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { REGIONS, type Region } from "@festpass/world";
+import { REGIONS, TRAVEL_MS, type Region } from "@festpass/world";
 import { humanStatus } from "../lib/describe";
 import { REGION_FLAG, fmtClock, keyHex } from "../lib/theme";
 import type { WorldApi } from "./useWorld";
@@ -28,6 +28,7 @@ export function PlayerDock({ api, onInspect }: { api: WorldApi; onInspect: (id: 
 
   const w = me.wristband;
   const busy = !!me.pending;
+  const walking = !!me.travel;
   const recentErr = api.playerMsg && api.vclock - api.playerMsg.at < 4000 ? api.playerMsg.text : null;
   const line = recentErr ?? (busy ? "Waiting for a reply…" : humanStatus(me.status));
 
@@ -39,7 +40,7 @@ export function PlayerDock({ api, onInspect }: { api: WorldApi; onInspect: (id: 
         </span>
         <span className="dockMeText">
           <strong>
-            {me.name} · {REGION_FLAG[me.region]} {me.region}
+            {me.name} · {me.travel ? `🚶 ${me.travel.from} → ${me.travel.to}` : `${REGION_FLAG[me.region]} ${me.region}`}
           </strong>
           <span className={`dockLine${recentErr ? " err" : ""}`}>{line}</span>
         </span>
@@ -58,30 +59,63 @@ export function PlayerDock({ api, onInspect }: { api: WorldApi; onInspect: (id: 
           </span>
         </span>
       </button>
+      {!me.travel && <LocalLineup api={api} region={me.region} />}
       <div className="dockActions">
-        <button className="btn act" disabled={busy} onClick={() => api.playerAct({ type: "login" })}>
+        <button className="btn act" disabled={busy || walking} onClick={() => api.playerAct({ type: "login" })}>
           <span className="emoji">🔑</span>Log in
         </button>
-        <button className="btn act" disabled={busy || !me.hasVoucher} onClick={() => api.playerAct({ type: "swap" })}>
+        <button className="btn act" disabled={busy || walking || !me.hasVoucher} onClick={() => api.playerAct({ type: "swap" })}>
           <span className="emoji">🔁</span>Swap voucher
         </button>
-        <button className="btn act enter" disabled={busy} onClick={() => api.playerAct({ type: "enter", stage: "main" })}>
+        <button className="btn act enter" disabled={busy || walking} onClick={() => api.playerAct({ type: "enter", stage: "main" })}>
           <span className="emoji">🎶</span>Enter Main
         </button>
-        <button className="btn act vip" disabled={busy} onClick={() => api.playerAct({ type: "enter", stage: "vip" })}>
+        <button className="btn act vip" disabled={busy || walking} onClick={() => api.playerAct({ type: "enter", stage: "vip" })}>
           <span className="emoji">⭐</span>Enter VIP
         </button>
       </div>
       <div className="dockGo">
-        <span className="goLabel">Go to</span>
-        <div className="seg wideSeg">
-          {REGIONS.map((r) => (
-            <button key={r} className={me.region === r ? "on" : ""} onClick={() => api.playerAct({ type: "move", region: r })}>
-              {REGION_FLAG[r]} {r}
-            </button>
-          ))}
+        <span className="goLabel">Walk to</span>
+        <div className="seg wideSeg goSeg">
+          {REGIONS.map((r) => {
+            const here = !me.travel && me.region === r;
+            const going = me.travel?.to === r;
+            const secs = Math.round((TRAVEL_MS[`${me.region}-${r}`] ?? 0) / 1000);
+            return (
+              <button
+                key={r}
+                className={here || going ? "on" : ""}
+                disabled={walking || here}
+                onClick={() => api.playerAct({ type: "move", region: r })}
+              >
+                <span>
+                  {REGION_FLAG[r]} {r}
+                </span>
+                <small>{here ? "You're here" : going ? `${Math.round(me.travel!.progress * 100)}%` : `about ${secs}s`}</small>
+              </button>
+            );
+          })}
         </div>
       </div>
+    </div>
+  );
+}
+
+function LocalLineup({ api, region }: { api: WorldApi; region: Region }) {
+  const now = api.snap?.now ?? 0;
+  const sets = api.snap?.lineup.filter((l) => l.now.region === region) ?? [];
+  const main = sets.find((l) => l.now.stage === "main");
+  const vip = sets.find((l) => l.now.stage === "vip");
+  if (!main || !vip) return null;
+  return (
+    <div className="dockLineup">
+      <span>
+        <b>Main</b> {main.now.artist}
+      </span>
+      <span className="gold">
+        <b>VIP</b> {vip.now.artist}
+      </span>
+      <span className="muted num">ends in {fmtClock(Math.max(0, main.now.endsAt - now)).replace(/^0/, "")}</span>
     </div>
   );
 }

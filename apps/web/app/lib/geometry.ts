@@ -15,30 +15,26 @@ export interface Rect {
 }
 
 export const VENUE_W = 178;
-export const VENUE_H = 226;
+export const VENUE_H = 262;
 
 /** Zones inside a venue, in venue-local coordinates. */
 export const ZONE = {
-  main: { x: 8, y: 36, w: 98, h: 68 },
-  vip: { x: 112, y: 36, w: 58, h: 68 },
-  gate: { x: 8, y: 110, w: 162, h: 24 },
-  crowd: { x: 8, y: 140, w: 110, h: 78 },
-  booth: { x: 124, y: 140, w: 46, h: 78 },
+  main: { x: 8, y: 32, w: 98, h: 104 },
+  vip: { x: 112, y: 32, w: 58, h: 104 },
+  gate: { x: 8, y: 142, w: 162, h: 24 },
+  crowd: { x: 8, y: 172, w: 110, h: 82 },
+  booth: { x: 124, y: 172, w: 46, h: 82 },
 } satisfies Record<string, Rect>;
 
-/** Where fans stand inside a zone (below the zone label). */
-const LABEL_H = 13;
+/** Where fans stand inside a zone (stages keep room for the lineup text). */
 export const STAND = {
-  main: inset(ZONE.main),
-  vip: inset(ZONE.vip),
-  crowd: inset(ZONE.crowd),
+  main: { x: ZONE.main.x + 2, y: ZONE.main.y + 33, w: ZONE.main.w - 4, h: ZONE.main.h - 46 },
+  vip: { x: ZONE.vip.x + 2, y: ZONE.vip.y + 33, w: ZONE.vip.w - 4, h: ZONE.vip.h - 46 },
+  crowd: { x: ZONE.crowd.x + 2, y: ZONE.crowd.y + 13, w: ZONE.crowd.w - 4, h: ZONE.crowd.h - 15 },
 };
-function inset(r: Rect): Rect {
-  return { x: r.x + 2, y: r.y + LABEL_H, w: r.w - 4, h: r.h - LABEL_H - 2 };
-}
 
-export const GATE_PT: Pt = { x: 89, y: 122 };
-export const BOOTH_PT: Pt = { x: 147, y: 174 };
+export const GATE_PT: Pt = { x: 89, y: 154 };
+export const BOOTH_PT: Pt = { x: 147, y: 206 };
 
 export interface MapLayout {
   id: "phone" | "wide";
@@ -54,29 +50,29 @@ export interface MapLayout {
 export const PHONE: MapLayout = {
   id: "phone",
   w: 400,
-  h: 576,
-  venue: { EU: { x: 111, y: 8 }, US: { x: 8, y: 342 }, APAC: { x: 214, y: 342 } },
+  h: 632,
+  venue: { EU: { x: 111, y: 8 }, US: { x: 8, y: 362 }, APAC: { x: 214, y: 362 } },
   tower: { EU: { x: 89, y: VENUE_H }, US: { x: 89, y: 0 }, APAC: { x: 89, y: 0 } },
   links: [
-    { a: "EU", b: "US", c: { x: 120, y: 256 } },
-    { a: "EU", b: "APAC", c: { x: 280, y: 256 } },
-    { a: "US", b: "APAC", c: { x: 200, y: 286 } },
+    { a: "EU", b: "US", c: { x: 120, y: 292 } },
+    { a: "EU", b: "APAC", c: { x: 280, y: 292 } },
+    { a: "US", b: "APAC", c: { x: 200, y: 322 } },
   ],
-  hq: { x: 200, y: 266 },
+  hq: { x: 200, y: 300 },
 };
 
 export const WIDE: MapLayout = {
   id: "wide",
-  w: 640,
-  h: 500,
-  venue: { EU: { x: 231, y: 8 }, US: { x: 16, y: 266 }, APAC: { x: 446, y: 266 } },
-  tower: { EU: { x: 89, y: VENUE_H }, US: { x: VENUE_W, y: 122 }, APAC: { x: 0, y: 122 } },
+  w: 680,
+  h: 572,
+  venue: { EU: { x: 251, y: 8 }, US: { x: 20, y: 302 }, APAC: { x: 482, y: 302 } },
+  tower: { EU: { x: 89, y: VENUE_H }, US: { x: VENUE_W, y: 154 }, APAC: { x: 0, y: 154 } },
   links: [
-    { a: "EU", b: "US", c: { x: 236, y: 290 } },
-    { a: "EU", b: "APAC", c: { x: 404, y: 290 } },
-    { a: "US", b: "APAC", c: { x: 320, y: 432 } },
+    { a: "EU", b: "US", c: { x: 256, y: 330 } },
+    { a: "EU", b: "APAC", c: { x: 424, y: 330 } },
+    { a: "US", b: "APAC", c: { x: 340, y: 500 } },
   ],
-  hq: { x: 320, y: 322 },
+  hq: { x: 340, y: 372 },
 };
 
 export function venuePt(L: MapLayout, r: Region, local: Pt): Pt {
@@ -103,24 +99,35 @@ export function bendCtrl(a: Pt, b: Pt, amount = 0.18): Pt {
   return { x: mx - (b.y - a.y) * amount, y: my + (b.x - a.x) * amount };
 }
 
-/** Lay n items out in a neat, centred grid inside a rect. */
-export function gridSlots(r: Rect, n: number, pref = 25, min = 15): Pt[] {
-  if (n <= 0) return [];
-  let s = pref;
-  while (s > min && Math.floor(r.w / s) * Math.floor(r.h / s) < n) s -= 1;
-  const cols = Math.max(1, Math.min(n, Math.floor(r.w / s)));
-  const rows = Math.ceil(n / cols);
-  const gh = rows * s;
-  const out: Pt[] = [];
+/** Lay n items out in a neat, centred grid inside a rect. `tight` = had to squeeze. */
+export function gridSlots(r: Rect, n: number, sx = 25, sy = 29): { slots: Pt[]; tight: boolean } {
+  if (n <= 0) return { slots: [], tight: false };
+  let tight = false;
+  let cols = Math.max(1, Math.floor(r.w / sx));
+  let rows = Math.max(1, Math.floor(r.h / sy));
+  if (cols * rows < n) {
+    tight = true;
+    sy = 23;
+    rows = Math.max(1, Math.floor(r.h / sy));
+    while (cols * rows < n && sx > 14) {
+      sx -= 1;
+      cols = Math.floor(r.w / sx);
+    }
+    while (cols * rows < n) rows++;
+  }
+  cols = Math.min(n, cols);
+  const rowsUsed = Math.ceil(n / cols);
+  const gh = rowsUsed * sy;
+  const slots: Pt[] = [];
   for (let i = 0; i < n; i++) {
     const row = Math.floor(i / cols);
-    const inRow = row === rows - 1 ? n - row * cols : cols;
+    const inRow = row === rowsUsed - 1 ? n - row * cols : cols;
     const col = i % cols;
-    const gw = inRow * s;
-    out.push({
-      x: r.x + (r.w - gw) / 2 + col * s + s / 2,
-      y: r.y + (r.h - gh) / 2 + row * s + s / 2,
+    const gw = inRow * sx;
+    slots.push({
+      x: r.x + (r.w - gw) / 2 + col * sx + sx / 2,
+      y: r.y + Math.max(0, (r.h - gh) / 2) + row * sy + sy / 2 - 3,
     });
   }
-  return out;
+  return { slots, tight };
 }

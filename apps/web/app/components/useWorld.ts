@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   createWorld,
+  SET_MS,
   type ChaosAction,
   type LogEvent,
   type PlayerAction,
@@ -25,13 +26,15 @@ export interface FeedItem {
   traceId?: string;
 }
 
-/** The latest thing that happened at a gate for one fan (or the thief). */
+/** The latest thing that happened at a gate for the thief. */
 export interface Outcome {
   ok: boolean;
   region: Region;
   stage: "main" | "vip";
   /** Visual clock when it happened. */
   at: number;
+  /** Which set (lineup slot) it was for. */
+  slot: number;
 }
 
 export interface WorldApi {
@@ -39,7 +42,6 @@ export interface WorldApi {
   gen: number;
   snap: Snapshot | null;
   feed: FeedItem[];
-  outcomes: Map<string, Outcome>;
   thiefSeenAt: number;
   thiefOutcome?: Outcome;
   vclock: number;
@@ -79,7 +81,6 @@ export function useWorld(initialSeed = 42): WorldApi {
   const feedRef = useRef<FeedItem[]>([]);
   const feedDirty = useRef(false);
   const feedSeq = useRef(0);
-  const outcomesRef = useRef(new Map<string, Outcome>());
   const thiefRef = useRef<{ seenAt: number; outcome?: Outcome }>({ seenAt: -1e9 });
   const eventSubs = useRef(new Set<(e: LogEvent, v: number, s: number) => void>());
   const frameSubs = useRef(new Set<(v: number) => void>());
@@ -90,7 +91,6 @@ export function useWorld(initialSeed = 42): WorldApi {
     worldRef.current = w;
     vclockRef.current = 0;
     feedRef.current = [];
-    outcomesRef.current = new Map();
     thiefRef.current = { seenAt: -1e9 };
     setPlayerId(null);
     setPlayerMsg(null);
@@ -111,12 +111,8 @@ export function useWorld(initialSeed = 42): WorldApi {
 
     const onEv = (e: LogEvent) => {
       const v = vclockRef.current;
-      if ((e.kind === "admitted" || e.kind === "rejected") && e.region) {
-        const o: Outcome = { ok: e.kind === "admitted", region: e.region, stage: e.stage === "vip" ? "vip" : "main", at: v };
-        if (e.actor === "thief") thiefRef.current.outcome = o;
-        else if (typeof e.fan === "string") outcomesRef.current.set(e.fan, o);
-      } else if (e.kind === "travel" && typeof e.fan === "string") {
-        outcomesRef.current.delete(e.fan);
+      if ((e.kind === "admitted" || e.kind === "rejected") && e.region && e.actor === "thief") {
+        thiefRef.current.outcome = { ok: e.kind === "admitted", region: e.region, stage: e.stage === "vip" ? "vip" : "main", at: v, slot: Math.floor(e.t / SET_MS) };
       } else if (e.kind === "thief_strike") {
         thiefRef.current = { seenAt: v };
       }
@@ -140,7 +136,7 @@ export function useWorld(initialSeed = 42): WorldApi {
     let last = performance.now();
     let lastUi = 0;
     const loop = (now: number) => {
-      const dt = Math.min(now - last, 100);
+      const dt = Math.max(0, Math.min(now - last, 100));
       last = now;
       const w = worldRef.current;
       if (w) {
@@ -221,7 +217,6 @@ export function useWorld(initialSeed = 42): WorldApi {
       gen,
       snap,
       feed,
-      outcomes: outcomesRef.current,
       thiefSeenAt: thiefRef.current.seenAt,
       thiefOutcome: thiefRef.current.outcome,
       vclock: vclockRef.current,

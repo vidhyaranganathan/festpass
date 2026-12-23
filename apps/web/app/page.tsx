@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ActivityFeed } from "./components/ActivityFeed";
 import { FestivalMap, type Selection } from "./components/FestivalMap";
+import { Legend } from "./components/Legend";
 import { Panel } from "./components/Panel";
 import { PlayerDock } from "./components/PlayerDock";
 import { TopBar } from "./components/TopBar";
@@ -12,13 +13,34 @@ export default function Page() {
   const api = useWorld(42);
   const [selection, setSelection] = useState<Selection>(null);
   const joined = !!api.playerId;
+  const [legendOpen, setLegendOpen] = useState(true);
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("festpass.legend") === "closed") setLegendOpen(false);
+    } catch {}
+  }, []);
+
+  const setLegend = useCallback((open: boolean) => {
+    setLegendOpen(open);
+    try {
+      localStorage.setItem("festpass.legend", open ? "open" : "closed");
+    } catch {}
+  }, []);
+
+  const showHelp = useCallback(() => {
+    setLegend(true);
+    setSelection(null);
+    requestAnimationFrame(() => document.getElementById("legend")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }, [setLegend]);
 
   return (
     <div className={`app${joined ? " joined" : ""}${selection ? " hasSheet" : ""}`}>
-      <TopBar api={api} />
+      <TopBar api={api} onHelp={showHelp} />
       <main className="layout">
         <div className="mapArea">
           <FestivalMap api={api} selection={selection} onSelect={setSelection} />
+          <Legend open={legendOpen} onToggle={() => setLegend(!legendOpen)} />
         </div>
         <aside className="side">
           <PlayerDock api={api} onInspect={(id) => setSelection({ kind: "fan", id })} />

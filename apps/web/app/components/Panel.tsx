@@ -1,7 +1,7 @@
 "use client";
 
 import type { Region } from "@festpass/world";
-import { humanStatus } from "../lib/describe";
+import { REJECT_REASON, humanStatus } from "../lib/describe";
 import { REGION_FLAG, fmtClock, keyHex } from "../lib/theme";
 import type { Selection } from "./FestivalMap";
 import { TraceView } from "./TraceView";
@@ -25,7 +25,7 @@ export function Panel({
         <p className="hint">
           <span className="hintIcon">👆</span>
           <span>
-            <strong>Tap a fan</strong> to follow them, or <strong>tap a venue</strong> to look inside its booth and gate.
+            <strong>Tap a fan</strong> to see where they are going and why, or <strong>tap a venue</strong> to cause some trouble.
             Every dot on the map is a real message.
           </span>
         </p>
@@ -52,6 +52,14 @@ function FanPanel({ api, id }: { api: WorldApi; id: string }) {
   const f = api.snap?.fans.find((x) => x.id === id);
   if (!f) return <p className="muted">This fan has left the festival.</p>;
   const w = f.wristband;
+  const now = api.snap?.now ?? 0;
+  const plan = f.plan;
+  const stage = (s: string) => (s === "vip" ? "VIP stage" : "main stage");
+  const planLine = plan && !(f.onStage && plan.startsIn === 0 && plan.region === f.region && plan.stage === f.onStage)
+    ? plan.startsIn > 0
+      ? `Going to see ${plan.artist} on the ${plan.region} ${stage(plan.stage)}, starts in ${fmtClock(plan.startsIn).replace(/^0/, "")}`
+      : `Going to see ${plan.artist} on the ${plan.region} ${stage(plan.stage)}, playing now`
+    : undefined;
   return (
     <>
       <header className="panelHead">
@@ -64,12 +72,36 @@ function FanPanel({ api, id }: { api: WorldApi; id: string }) {
             {f.isPlayer && <span className="pill accent">You</span>}
           </h2>
           <p className="sub">
-            {REGION_FLAG[f.region]} In {f.region}
+            {f.travel ? (
+              <>
+                🚶 {f.travel.from} → {f.travel.to}
+                <span className="miniTrack">
+                  <span style={{ width: `${Math.round(f.travel.progress * 100)}%` }} />
+                </span>
+              </>
+            ) : (
+              <>
+                {REGION_FLAG[f.region]} In {f.region}
+                {f.onStage ? ` · on the ${stage(f.onStage)}` : " · in the crowd"}
+              </>
+            )}
             {f.pending ? " · ⏳ waiting for a reply" : ""}
           </p>
         </div>
       </header>
       <p className="status">{humanStatus(f.status)}</p>
+      {planLine && <p className="plan">📍 {planLine}</p>}
+      {f.favourites.length > 0 && (
+        <div className="favs">
+          <span className="favsLabel">Favourites</span>
+          {f.favourites.map((a) => (
+            <span key={a} className={`pill${plan?.artist === a ? " fav" : ""}`}>
+              {plan?.artist === a ? "♪ " : ""}
+              {a}
+            </span>
+          ))}
+        </div>
+      )}
       <dl className="facts">
         <div>
           <dt>Wristband</dt>
@@ -99,6 +131,17 @@ function FanPanel({ api, id }: { api: WorldApi; id: string }) {
             {f.lockouts} {f.lockouts === 1 ? "time" : "times"}
           </dd>
         </div>
+        {f.lastRejected && (
+          <div className="wide">
+            <dt>Last turned away</dt>
+            <dd>
+              ✗ {REJECT_REASON[f.lastRejected.reason] ?? f.lastRejected.reason}
+              <span className="muted num">
+                at {fmtClock(f.lastRejected.t)} ({fmtClock(Math.max(0, now - f.lastRejected.t)).replace(/^0/, "")} ago)
+              </span>
+            </dd>
+          </div>
+        )}
         {(f.bannedNotice || f.targeted) && (
           <div className="wide">
             <dt>Watch out</dt>
@@ -121,7 +164,9 @@ function FanPanel({ api, id }: { api: WorldApi; id: string }) {
           🦹 {f.targeted ? "Thief sent" : "Send thief"}
         </button>
       </div>
-      <p className="fine">Ban and VIP go to the {f.region} booth, then sync to the other venues. The thief strikes at their next voucher swap.</p>
+      <p className="fine">
+        Ban and VIP go to the {f.region} booth, then sync to the other venues. The thief strikes at their next voucher swap.
+      </p>
     </>
   );
 }

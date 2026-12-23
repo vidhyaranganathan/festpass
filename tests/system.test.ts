@@ -6,7 +6,7 @@ import { createWorld } from "@festpass/world";
 describe("FestPass happy paths", () => {
   it("fans log in, get wristbands and dance", () => {
     const w = createWorld({ seed: 1 });
-    w.advance(60_000);
+    w.advance(10 * 60_000);
     const admitted = w.events.filter((e) => e.kind === "admitted");
     expect(admitted.length).toBeGreaterThan(0);
     for (const f of w.snapshot().fans) expect(f.hasVoucher).toBe(true);

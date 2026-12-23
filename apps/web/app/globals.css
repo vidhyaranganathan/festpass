@@ -180,8 +180,8 @@ code {
 }
 
 .iconBtn {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   border-radius: var(--r-1);
   border: 1px solid var(--line);
   background: var(--surface);
@@ -300,7 +300,7 @@ code {
   border-bottom: 1px solid var(--line);
 }
 .brand {
-  font-size: var(--fs-m);
+  font-size: 14px;
   font-weight: 800;
   letter-spacing: 0.2px;
   white-space: nowrap;
@@ -326,7 +326,12 @@ code {
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
+}
+.iconBtn.help {
+  font-weight: 800;
+  color: var(--accent);
+  border-color: rgba(255, 79, 216, 0.45);
 }
 .gearWrap {
   position: relative;
@@ -380,7 +385,7 @@ input:focus {
   --dock-h: 92px;
 }
 .app.joined {
-  --dock-h: 178px;
+  --dock-h: 236px;
 }
 
 .mapCard,
@@ -718,6 +723,9 @@ input:focus {
 .xflash {
   animation: xflash 1.5s ease-out forwards;
 }
+.xflash.still {
+  animation: none;
+}
 @keyframes xflash {
   0%,
   60% {
@@ -728,6 +736,8 @@ input:focus {
   }
 }
 .youTag rect {
+  stroke: #120e31;
+  stroke-width: 1;
   fill: var(--accent);
 }
 .youTag text {
@@ -735,6 +745,59 @@ input:focus {
   font-weight: 900;
   letter-spacing: 0.6px;
   fill: #fff;
+}
+
+/* lineup on stages */
+.nowArtist {
+  font-weight: 800;
+  fill: var(--text);
+  pointer-events: none;
+}
+.lineup.gold .nowArtist {
+  fill: #ffe39a;
+}
+.nextArtist {
+  font-weight: 600;
+  fill: rgba(238, 234, 255, 0.45);
+  pointer-events: none;
+}
+.setTrack {
+  fill: rgba(255, 255, 255, 0.1);
+}
+.setBar {
+  fill: var(--accent-2);
+}
+.lineup.gold .setBar {
+  fill: var(--gold);
+}
+.setClock {
+  font-size: 8.5px;
+  font-weight: 700;
+  fill: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.fanName {
+  font-size: 7px;
+  font-weight: 700;
+  fill: rgba(238, 234, 255, 0.75);
+  paint-order: stroke;
+  stroke: #120e31;
+  stroke-width: 2.4px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.destTag rect {
+  fill: rgba(18, 14, 49, 0.92);
+  stroke: rgba(196, 181, 253, 0.5);
+  stroke-width: 0.8;
+}
+.destTag text {
+  font-size: 7px;
+  font-weight: 700;
+  fill: #ddd6fe;
+}
+.destTag {
+  pointer-events: none;
 }
 
 /* dots */
@@ -755,28 +818,16 @@ input:focus {
   font-weight: 900;
 }
 
-.legend {
-  list-style: none;
-  margin: 4px 0 0;
-  padding: 0 8px;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 4px 14px;
-  font-size: var(--fs-xs);
-  color: var(--muted);
-}
-.legend li {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
 .legendDot {
+  display: inline-block;
+  flex: none;
   width: 8px;
   height: 8px;
   border-radius: 50%;
 }
 .legendPuff {
+  display: inline-block;
+  flex: none;
   width: 10px;
   height: 10px;
   border-radius: 50%;
@@ -799,7 +850,7 @@ input:focus {
   padding: 16px;
 }
 .panel.idle {
-  padding: 12px 14px;
+  display: none;
 }
 .hint {
   display: flex;
@@ -1051,7 +1102,7 @@ input:focus {
   padding: 10px 10px calc(10px + env(safe-area-inset-bottom));
   border-radius: var(--r-3) var(--r-3) 0 0;
   border-bottom: 0;
-  background: rgba(16, 12, 44, 0.94);
+  background: rgba(16, 12, 44, 0.985);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   box-shadow: 0 -16px 40px -12px rgba(0, 0, 0, 0.8);
@@ -1210,6 +1261,203 @@ input:focus {
   gap: 8px;
 }
 
+/* fan panel extras */
+.plan {
+  font-size: var(--fs-s);
+  font-weight: 600;
+  color: #c4f1ff;
+  margin: -4px 0 10px;
+}
+.favs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.favsLabel {
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: var(--faint);
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  margin-right: 2px;
+}
+.pill.fav {
+  border-color: var(--accent-2);
+  color: var(--accent-2);
+  background: rgba(34, 211, 238, 0.1);
+}
+.miniTrack {
+  display: inline-block;
+  width: 60px;
+  height: 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+.miniTrack span {
+  display: block;
+  height: 100%;
+  background: var(--violet);
+}
+
+/* dock extras */
+.dockLineup {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-size: var(--fs-xs);
+  padding: 6px 10px;
+  border-radius: var(--r-1);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.dockLineup b {
+  color: var(--accent-2);
+  font-weight: 800;
+  margin-right: 3px;
+}
+.dockLineup .gold b {
+  color: var(--gold);
+}
+.dockLineup .muted {
+  margin-left: auto;
+}
+.goSeg button {
+  display: grid;
+  line-height: 1.15;
+  padding: 4px 2px;
+  min-height: 40px;
+}
+.goSeg small {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--faint);
+}
+.goSeg button.on small {
+  color: var(--muted);
+}
+.goSeg button:disabled {
+  cursor: default;
+}
+
+/* legend */
+.legendCard {
+  margin-top: 12px;
+  background: linear-gradient(180deg, rgba(26, 20, 66, 0.72), rgba(18, 14, 49, 0.72));
+  border: 1px solid var(--line);
+  border-radius: var(--r-3);
+  scroll-margin-top: 68px;
+}
+.legendHead {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  text-align: left;
+}
+.legendTitle {
+  font-size: var(--fs-m);
+  font-weight: 800;
+}
+.legendChips {
+  display: inline-flex;
+  gap: 5px;
+}
+.chev {
+  margin-left: auto;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: var(--muted);
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+}
+.legendBody {
+  padding: 0 16px 16px;
+}
+.story {
+  font-size: var(--fs-s);
+  line-height: 1.5;
+  color: var(--text);
+  padding: 10px 12px;
+  border-radius: var(--r-1);
+  background: rgba(255, 79, 216, 0.07);
+  border: 1px solid rgba(255, 79, 216, 0.25);
+  margin-bottom: 14px;
+}
+.keyGroups {
+  display: grid;
+  gap: 16px;
+}
+.keyGroup h3 {
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  color: var(--faint);
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  margin-bottom: 6px;
+}
+.keyHint {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  margin: -2px 0 6px;
+}
+.keyGroup ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.keyRow {
+  display: grid;
+  grid-template-columns: 84px 1fr;
+  gap: 10px;
+  align-items: center;
+  padding: 4px 0;
+}
+.keyArt {
+  justify-self: center;
+  overflow: visible;
+}
+.keyRow strong {
+  display: block;
+  font-size: var(--fs-s);
+}
+.keyRow span {
+  display: block;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  line-height: 1.4;
+}
+.dotList li {
+  display: grid;
+  grid-template-columns: 84px 1fr;
+  gap: 10px;
+  align-items: center;
+  font-size: var(--fs-s);
+  padding: 5px 0;
+}
+.dotList .legendDot,
+.dotList .legendPuff {
+  justify-self: center;
+}
+.legendDot.big {
+  width: 11px;
+  height: 11px;
+}
+.restartFlash.loop {
+  animation: flash 1.6s ease-out infinite;
+}
+
 /* ---------- feed ---------- */
 
 .feedCard {
@@ -1334,6 +1582,10 @@ button.feedRow {
   .tbControls {
     gap: 8px;
   }
+  .iconBtn {
+    width: 36px;
+    height: 36px;
+  }
   .layout {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 380px;
@@ -1362,6 +1614,10 @@ button.feedRow {
   .mapCard {
     padding: 10px 10px 14px;
   }
+  .keyGroups {
+    grid-template-columns: 1fr 1fr;
+    gap: 16px 28px;
+  }
   .dock {
     position: static;
     border-radius: var(--r-3);
@@ -1386,6 +1642,7 @@ button.feedRow {
     display: none;
   }
   .panel.idle {
+    display: block;
     padding: 16px;
   }
   .scrim {
@@ -1394,6 +1651,22 @@ button.feedRow {
   .dialog {
     border-radius: var(--r-3);
     padding: 24px;
+  }
+}
+
+@media (max-width: 440px) {
+  .topbar {
+    padding: 0 8px;
+    gap: 5px;
+  }
+  .brand .emoji {
+    display: none;
+  }
+  .clock {
+    padding: 3px 5px;
+  }
+  .seg button {
+    padding: 0 6px;
   }
 }
 

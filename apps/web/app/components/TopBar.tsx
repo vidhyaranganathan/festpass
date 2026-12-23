@@ -7,7 +7,7 @@ import type { WorldApi } from "./useWorld";
 const SPEEDS = [1, 10, 60];
 const BAD_WIFI = 0.3;
 
-export function TopBar({ api }: { api: WorldApi }) {
+export function TopBar({ api, onHelp }: { api: WorldApi; onHelp: () => void }) {
   const [open, setOpen] = useState(false);
   const [seedText, setSeedText] = useState(String(api.seed));
   const bad = (api.snap?.wifiDrop ?? 0) > 0;
@@ -43,6 +43,9 @@ export function TopBar({ api }: { api: WorldApi }) {
           title={bad ? "Wi-Fi: bad" : "Wi-Fi: good"}
         >
           <span className="emoji">{bad ? "📵" : "📶"}</span>
+        </button>
+        <button className="iconBtn help" onClick={onHelp} aria-label="How to read the map" title="How to read the map">
+          ?
         </button>
         <div className="gearWrap">
           <button className={`iconBtn${open ? " on" : ""}`} onClick={() => setOpen(!open)} aria-label="Settings">

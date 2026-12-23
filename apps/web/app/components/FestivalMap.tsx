@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { REGIONS, type Region, type Snapshot } from "@festpass/world";
+import { REGIONS, SET_MS, TRAVEL_MS, type Region, type Snapshot } from "@festpass/world";
 import {
   BOOTH_PT,
   GATE_PT,
@@ -11,6 +11,7 @@ import {
   VENUE_W,
   WIDE,
   ZONE,
+  bendCtrl,
   gridSlots,
   linkFor,
   quad,
@@ -20,7 +21,7 @@ import {
   type Pt,
 } from "../lib/geometry";
 import { DotEngine } from "../lib/dots";
-import { DOT_HEX, LEGEND, REGION_FLAG, keyHex } from "../lib/theme";
+import { DOT_HEX, REGION_FLAG, fmtClock, keyHex } from "../lib/theme";
 import type { WorldApi } from "./useWorld";
 import { venueInfo } from "./venueInfo";
 
@@ -44,12 +45,15 @@ export function useIsWide() {
   return wide;
 }
 
-interface Placed {
-  id: string;
-  p: Pt;
+interface Target {
+  /** Standing in a slot, or walking along a link. */
+  slot?: Pt;
+  walk?: { from: Region; to: Region; progress: number; at: number };
   region: Region;
-  onStage: boolean;
+  label: string;
 }
+
+const short = (name: string) => (name.length > 7 ? `${name.slice(0, 6)}.` : name);
 
 export function FestivalMap({
   api,
@@ -64,59 +68,99 @@ export function FestivalMap({
   const L = wide ? WIDE : PHONE;
   const { snap } = api;
 
-  // ---- where everyone stands ----
+  // ---- where everyone stands (engine truth) ----
   const thiefVisible = snap ? snap.thief.holding || api.vclock - api.thiefSeenAt < 12_000 : false;
-  const placed = useMemo(() => {
-    const out = new Map<string, Placed>();
+  const targets = useMemo(() => {
+    const out = new Map<string, Target>();
     if (!snap) return out;
-    const zones = new Map<string, string[]>();
-    const put = (key: string, id: string) => {
+    const zones = new Map<string, { id: string; name: string }[]>();
+    const put = (key: string, id: string, name: string) => {
       const list = zones.get(key) ?? [];
-      list.push(id);
+      list.push({ id, name });
       zones.set(key, list);
     };
     for (const f of snap.fans) {
-      const o = api.outcomes.get(f.id);
-      const zone = o && o.ok && o.region === f.region ? o.stage : "crowd";
-      put(`${f.region}:${zone}`, f.id);
+      if (f.travel) {
+        out.set(f.id, {
+          walk: { ...f.travel, at: snap.now },
+          region: f.travel.from,
+          label: f.isPlayer ? "You" : short(f.name),
+        });
+        continue;
+      }
+      put(`${f.region}:${f.onStage ?? "crowd"}`, f.id, f.isPlayer ? "You" : f.name);
     }
     if (thiefVisible) {
       const o = api.thiefOutcome;
-      const zone = o && o.ok && o.region === snap.thief.region ? o.stage : "crowd";
-      put(`${snap.thief.region}:${zone}`, "thief");
+      const slot = Math.floor(snap.now / SET_MS);
+      const zone = o && o.ok && o.region === snap.thief.region && o.slot === slot ? o.stage : "crowd";
+      put(`${snap.thief.region}:${zone}`, "thief", "Thief");
     }
-    for (const [key, ids] of zones) {
+    for (const [key, list] of zones) {
       const [region, zone] = key.split(":") as [Region, "main" | "vip" | "crowd"];
       const r = STAND[zone];
       const v = L.venue[region];
-      const slots = gridSlots({ x: v.x + r.x, y: v.y + r.y, w: r.w, h: r.h }, ids.length);
-      ids.forEach((id, i) => out.set(id, { id, p: slots[i], region, onStage: zone !== "crowd" }));
+      const { slots, tight } = gridSlots({ x: v.x + r.x, y: v.y + r.y, w: r.w, h: r.h }, list.length);
+      list.forEach((it, i) =>
+        out.set(it.id, { slot: slots[i], region, label: tight ? it.name.charAt(0) : short(it.name) }),
+      );
     }
     return out;
-  }, [snap, api.outcomes, api.thiefOutcome, thiefVisible, L]);
+  }, [snap, api.thiefOutcome, thiefVisible, L]);
 
-  // ---- moving dots, drawn outside React at 60fps ----
+  // ---- positions and dots, drawn outside React at 60fps ----
+  const fanEls = useRef(new Map<string, SVGGElement>());
+  const pos = useRef(new Map<string, Pt>());
   const dotsRef = useRef<SVGGElement>(null);
   const puffsRef = useRef<SVGGElement>(null);
   const engine = useRef(new DotEngine());
-  const geo = useRef({ L, placed, snap });
-  geo.current = { L, placed, snap };
+  const geo = useRef({ L, targets, snap, world: api.world });
+  geo.current = { L, targets, snap, world: api.world };
 
   useEffect(() => {
     engine.current.clear();
+    pos.current.clear();
   }, [api.gen, L]);
 
+  const targetPt = (t: Target, now: number, Lx: MapLayout): Pt => {
+    if (t.slot) return t.slot;
+    const w = t.walk!;
+    const dur = TRAVEL_MS[`${w.from}-${w.to}`] ?? 60_000;
+    const p = Math.min(1, Math.max(0, w.progress + (now - w.at) / dur));
+    const link = linkFor(Lx, w.from, w.to);
+    const a = towerPt(Lx, w.from);
+    const b = towerPt(Lx, w.to);
+    return quad(a, link?.c ?? bendCtrl(a, b), b, p);
+  };
+
+  const fanRef = (id: string) => (el: SVGGElement | null) => {
+    if (!el) {
+      fanEls.current.delete(id);
+      return;
+    }
+    fanEls.current.set(id, el);
+    const { targets, snap, L } = geo.current;
+    const t = targets.get(id);
+    if (t && !pos.current.has(id)) {
+      const p = targetPt(t, snap?.now ?? 0, L);
+      pos.current.set(id, p);
+      el.setAttribute("transform", `translate(${p.x.toFixed(1)},${p.y.toFixed(1)})`);
+    }
+  };
+
   useEffect(() => {
+    let last = performance.now();
     const resolver = {
       at(addr: string) {
-        const { L, placed, snap } = geo.current;
+        const { L, targets, snap } = geo.current;
         if (addr === "admin") return { p: L.hq, region: "US" as Region };
         if (addr.startsWith("fan/") || addr === "thief") {
           const id = addr === "thief" ? "thief" : addr.slice(4);
-          const pl = placed.get(id);
-          if (pl) return { p: pl.p, region: pl.region };
-          const region = addr === "thief" ? snap?.thief.region : snap?.fans.find((f) => f.id === id)?.region;
+          const p = pos.current.get(id);
+          const t = targets.get(id);
+          const region = t?.region ?? (addr === "thief" ? snap?.thief.region : snap?.fans.find((f) => f.id === id)?.region);
           if (!region) return undefined;
+          if (p) return { p, region };
           const c = STAND.crowd;
           return { p: venuePt(L, region, { x: c.x + c.w / 2, y: c.y + c.h / 2 }), region };
         }
@@ -132,6 +176,23 @@ export function FestivalMap({
     };
     const offEv = api.onEvent((e, v, speed) => engine.current.add(e, v, speed, resolver));
     const offFrame = api.onFrame((v) => {
+      const t0 = performance.now();
+      const dt = Math.max(0, Math.min(64, t0 - last));
+      last = t0;
+      const { targets, world, L } = geo.current;
+      const now = world?.clock.now ?? 0;
+      for (const [id, el] of fanEls.current) {
+        const t = targets.get(id);
+        if (!t) continue;
+        const tp = targetPt(t, now, L);
+        const cur = pos.current.get(id) ?? tp;
+        const k = 1 - Math.exp(-dt / (t.walk ? 70 : 150));
+        const dx = tp.x - cur.x;
+        const dy = tp.y - cur.y;
+        const next = Math.abs(dx) + Math.abs(dy) < 0.05 ? tp : { x: cur.x + dx * k, y: cur.y + dy * k };
+        pos.current.set(id, next);
+        el.setAttribute("transform", `translate(${next.x.toFixed(2)},${next.y.toFixed(2)})`);
+      }
       const { dots, puffs } = engine.current.frame(v);
       paintDots(dotsRef.current, dots);
       paintPuffs(puffsRef.current, puffs);
@@ -153,9 +214,6 @@ export function FestivalMap({
           viewBox={`0 0 ${L.w} ${L.h}`}
           role="img"
           aria-label="Festival map with three venues"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) onSelect(null);
-          }}
         >
           <Defs />
           <rect className="mapBg" x={0} y={0} width={L.w} height={L.h} onClick={() => onSelect(null)} />
@@ -173,38 +231,35 @@ export function FestivalMap({
           ))}
           <g className="fans">
             {snap?.fans.map((f) => {
-              const pl = placed.get(f.id);
-              if (!pl) return null;
-              const o = api.outcomes.get(f.id);
-              const turnedAway = !!o && !o.ok && o.region === f.region && api.vclock - o.at < 1500;
+              const t = targets.get(f.id);
+              if (!t) return null;
+              const turnedAway = !!f.lastRejected && (snap.now - f.lastRejected.t) / api.speed < 1500;
+              const dest = f.travel
+                ? `→ ${f.travel.to}${f.plan && f.plan.region === f.travel.to ? ` · ${f.plan.artist}` : ""}`
+                : undefined;
               return (
                 <Fan
                   key={f.id}
-                  p={pl.p}
+                  gref={fanRef(f.id)}
                   emoji={f.emoji}
                   name={f.name}
+                  label={t.label}
                   ring={f.wristband?.kid}
                   vip={!!f.wristband?.vip}
                   banned={f.bannedNotice}
                   targeted={f.targeted}
                   pending={!!f.pending}
                   player={f.isPlayer}
-                  onStage={pl.onStage}
+                  onStage={!!f.onStage && !f.travel}
+                  dest={dest}
                   turnedAway={turnedAway}
                   selected={selFan === f.id}
                   onClick={() => onSelect({ kind: "fan", id: f.id })}
                 />
               );
             })}
-            {thiefVisible && placed.get("thief") && (
-              <Fan
-                key="thief"
-                p={placed.get("thief")!.p}
-                emoji="🦹"
-                name="The thief"
-                thief
-                onStage={placed.get("thief")!.onStage}
-              />
+            {thiefVisible && targets.get("thief") && (
+              <Fan key="thief" gref={fanRef("thief")} emoji="🦹" name="The thief" label="Thief" thief onStage={false} />
             )}
           </g>
           <g ref={dotsRef} className="dots" />
@@ -214,18 +269,6 @@ export function FestivalMap({
           <div className="mapChip bad">📵 Bad Wi-Fi: replies to fans can get lost</div>
         )}
       </div>
-      <ul className="legend" aria-label="Legend">
-        {LEGEND.map((l) => (
-          <li key={l.kind}>
-            {l.kind === "lost" ? (
-              <span className="legendPuff" />
-            ) : (
-              <span className="legendDot" style={{ background: DOT_HEX[l.kind], boxShadow: `0 0 8px ${DOT_HEX[l.kind]}` }} />
-            )}
-            {l.label}
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }
@@ -312,6 +355,52 @@ function Hq({ p }: { p: Pt }) {
   );
 }
 
+function fitFont(text: string, width: number, max: number, min = 6.5) {
+  return Math.max(min, Math.min(max, width / (text.length * 0.56)));
+}
+
+function StageLineup({
+  zone,
+  set,
+  next,
+  now,
+  gold,
+  title,
+}: {
+  zone: { x: number; y: number; w: number; h: number };
+  set?: { artist: string; startsAt: number; endsAt: number };
+  next?: { artist: string };
+  now: number;
+  gold?: boolean;
+  title: string;
+}) {
+  const inner = zone.w - 14;
+  const prog = set ? Math.min(1, Math.max(0, (now - set.startsAt) / (set.endsAt - set.startsAt))) : 0;
+  const full = next ? `Next: ${next.artist}` : "";
+  const nextText = next && full.length * 0.56 * 6 > inner ? next.artist : full;
+  return (
+    <g className={`lineup${gold ? " gold" : ""}`}>
+      <text className={`zoneLabel${gold ? " gold" : ""}`} x={zone.x + 7} y={zone.y + 11}>
+        {title}
+      </text>
+      {set && (
+        <>
+          <text className="nowArtist" x={zone.x + 7} y={zone.y + 23} fontSize={fitFont(set.artist, inner, 9.5)}>
+            {set.artist}
+          </text>
+          <rect className="setTrack" x={zone.x + 7} y={zone.y + 27} width={inner} height={2} rx={1} />
+          <rect className="setBar" x={zone.x + 7} y={zone.y + 27} width={Math.max(1, inner * prog)} height={2} rx={1} />
+        </>
+      )}
+      {next && (
+        <text className="nextArtist" x={zone.x + 7} y={zone.y + zone.h - 5} fontSize={fitFont(nextText, inner, 7.5, 5.5)}>
+          {nextText}
+        </text>
+      )}
+    </g>
+  );
+}
+
 function Venue({
   L,
   region,
@@ -329,10 +418,14 @@ function Venue({
   const info = venueInfo(snap, region);
   const tw = L.tower[region];
   const stale = info ? !info.keys.includes(info.kid) : false;
+  const boothHex = keyHex(info?.kid);
+  const main = snap?.lineup.find((l) => l.now.region === region && l.now.stage === "main");
+  const vip = snap?.lineup.find((l) => l.now.region === region && l.now.stage === "vip");
+  const now = snap?.now ?? 0;
+  const left = main ? Math.max(0, main.now.endsAt - now) : 0;
   const chips: string[] = [];
   if (info?.lagMs) chips.push(`🐢 ${info.lagMs >= 1000 ? `${info.lagMs / 1000}s` : `${info.lagMs}ms`}`);
   if (info?.cut) chips.push("✂️ cut off");
-  const boothHex = keyHex(info?.kid);
 
   return (
     <g
@@ -355,40 +448,29 @@ function Venue({
         <tspan className="emoji">{REGION_FLAG[region]}</tspan>
         <tspan dx={5}>{region}</tspan>
       </text>
-      {chips.length > 0 && (
+      {chips.length > 0 ? (
         <text className={`venueChips${info?.cut ? " bad" : ""}`} x={VENUE_W - 10} y={20} textAnchor="end">
           {chips.join("  ")}
         </text>
+      ) : (
+        main && (
+          <text className="setClock" x={VENUE_W - 10} y={20} textAnchor="end">
+            set ends in {fmtClock(left).replace(/^0/, "")}
+          </text>
+        )
       )}
 
       {/* stages */}
       <rect className="stage main" x={ZONE.main.x} y={ZONE.main.y} width={ZONE.main.w} height={ZONE.main.h} rx={10} />
       <rect x={ZONE.main.x} y={ZONE.main.y} width={ZONE.main.w} height={ZONE.main.h} rx={10} fill="url(#mainLight)" />
-      <text className="zoneLabel" x={ZONE.main.x + 8} y={ZONE.main.y + 11}>
-        MAIN STAGE
-      </text>
+      <StageLineup zone={ZONE.main} set={main?.now} next={main?.next} now={now} title="MAIN STAGE" />
       <rect className="stage vip" x={ZONE.vip.x} y={ZONE.vip.y} width={ZONE.vip.w} height={ZONE.vip.h} rx={10} />
       <rect x={ZONE.vip.x} y={ZONE.vip.y} width={ZONE.vip.w} height={ZONE.vip.h} rx={10} fill="url(#vipLight)" />
-      <text className="zoneLabel gold" x={ZONE.vip.x + 8} y={ZONE.vip.y + 11}>
-        VIP
-      </text>
+      <StageLineup zone={ZONE.vip} set={vip?.now} next={vip?.next} now={now} gold title="VIP ⭐" />
 
       {/* gate */}
       <line className="fence" x1={ZONE.gate.x} x2={ZONE.gate.x + ZONE.gate.w} y1={GATE_PT.y} y2={GATE_PT.y} />
-      <g transform={`translate(${GATE_PT.x},${GATE_PT.y})`} className={`gate${stale ? " stale" : ""}`}>
-        <rect x={-40} y={-10} width={80} height={20} rx={10} />
-        <text className="gateLabel" x={-31} y={3.5}>
-          GATE
-        </text>
-        {(info?.keys ?? []).slice(0, 4).map((k, i) => (
-          <circle key={k + i} cx={14 + i * 9} cy={0} r={4} fill={keyHex(k)} className="keyDot" />
-        ))}
-        {stale && (
-          <text className="staleMark" x={44} y={4}>
-            !
-          </text>
-        )}
-      </g>
+      <GateGlyph x={GATE_PT.x} y={GATE_PT.y} keys={info?.keys ?? []} stale={stale} />
 
       {/* crowd */}
       <rect className="crowd" x={ZONE.crowd.x} y={ZONE.crowd.y} width={ZONE.crowd.w} height={ZONE.crowd.h} rx={10} />
@@ -397,27 +479,7 @@ function Venue({
       </text>
 
       {/* booth */}
-      <g className="booth">
-        <rect className="boothBody" x={ZONE.booth.x} y={ZONE.booth.y} width={ZONE.booth.w} height={ZONE.booth.h} rx={10} />
-        <path
-          className="awning"
-          d={`M${ZONE.booth.x} ${ZONE.booth.y + 10} a10 10 0 0 1 10 -10 h${ZONE.booth.w - 20} a10 10 0 0 1 10 10 v4 h-${ZONE.booth.w} z`}
-          style={{ fill: boothHex }}
-        />
-        <text className="zoneLabel center" x={BOOTH_PT.x} y={ZONE.booth.y + 26} textAnchor="middle">
-          BOOTH
-        </text>
-        {info?.kid && info.kid !== "red" && (
-          <circle key={info.kid} className="boothPulse" cx={BOOTH_PT.x} cy={BOOTH_PT.y + 6} r={10} style={{ stroke: boothHex }} />
-        )}
-        <circle className="boothKey" cx={BOOTH_PT.x} cy={BOOTH_PT.y + 6} r={9} style={{ fill: boothHex, color: boothHex }} />
-        <text className="emoji" x={BOOTH_PT.x} y={BOOTH_PT.y + 10} textAnchor="middle" fontSize={9}>
-          🎟️
-        </text>
-        <text className="boothKid" x={BOOTH_PT.x} y={ZONE.booth.y + ZONE.booth.h - 8} textAnchor="middle">
-          {info?.kid ?? ""}
-        </text>
-      </g>
+      <BoothGlyph x={ZONE.booth.x} y={ZONE.booth.y} w={ZONE.booth.w} h={ZONE.booth.h} kid={info?.kid} pulse={!!info?.kid && info.kid !== "red"} />
 
       {/* sync tower */}
       <g className="tower" transform={`translate(${tw.x},${tw.y})`}>
@@ -428,10 +490,59 @@ function Venue({
   );
 }
 
-const Fan = memo(function Fan({
-  p,
+/** The gate pill: label plus the key colours it accepts. Shared with the legend. */
+export function GateGlyph({ x, y, keys, stale }: { x: number; y: number; keys: string[]; stale?: boolean }) {
+  return (
+    <g transform={`translate(${x},${y})`} className={`gate${stale ? " stale" : ""}`}>
+      <rect x={-40} y={-10} width={80} height={20} rx={10} />
+      <text className="gateLabel" x={-31} y={3.5}>
+        GATE
+      </text>
+      {keys.slice(0, 3).map((k, i) => (
+        <circle key={k + i} cx={14 + i * 9} cy={0} r={4} fill={keyHex(k)} className="keyDot" />
+      ))}
+      {stale && (
+        <text className="staleMark" x={44} y={4}>
+          !
+        </text>
+      )}
+    </g>
+  );
+}
+
+/** The booth kiosk, its awning and key swatch in the current wristband colour. Shared with the legend. */
+export function BoothGlyph({ x, y, w, h, kid, pulse }: { x: number; y: number; w: number; h: number; kid?: string; pulse?: boolean }) {
+  const hex = keyHex(kid);
+  const cx = x + w / 2;
+  const cy = h > 60 ? y + h / 2 + 6 : y + h / 2 + 4;
+  return (
+    <g className="booth">
+      <rect className="boothBody" x={x} y={y} width={w} height={h} rx={10} />
+      <path className="awning" d={`M${x} ${y + 10} a10 10 0 0 1 10 -10 h${w - 20} a10 10 0 0 1 10 10 v4 h-${w} z`} style={{ fill: hex }} />
+      {h > 60 && (
+        <text className="zoneLabel center" x={cx} y={y + 26} textAnchor="middle">
+          BOOTH
+        </text>
+      )}
+      {pulse && kid && <circle key={kid} className="boothPulse" cx={cx} cy={cy} r={10} style={{ stroke: hex }} />}
+      <circle className="boothKey" cx={cx} cy={cy} r={9} style={{ fill: hex, color: hex }} />
+      <text className="emoji" x={cx} y={cy + 4} textAnchor="middle" fontSize={9}>
+        🎟️
+      </text>
+      {h > 60 && (
+        <text className="boothKid" x={cx} y={y + h - 8} textAnchor="middle">
+          {kid ?? ""}
+        </text>
+      )}
+    </g>
+  );
+}
+
+export const Fan = memo(function Fan({
+  gref,
   emoji,
   name,
+  label,
   ring,
   vip,
   banned,
@@ -440,13 +551,16 @@ const Fan = memo(function Fan({
   player,
   thief,
   onStage,
+  dest,
   turnedAway,
   selected,
   onClick,
+  static: isStatic,
 }: {
-  p: Pt;
+  gref?: (el: SVGGElement | null) => void;
   emoji: string;
   name: string;
+  label?: string;
   ring?: string;
   vip?: boolean;
   banned?: boolean;
@@ -455,29 +569,30 @@ const Fan = memo(function Fan({
   player?: boolean;
   thief?: boolean;
   onStage: boolean;
+  dest?: string;
   turnedAway?: boolean;
   selected?: boolean;
   onClick?: () => void;
+  /** Drawn in the legend, at a fixed spot. */
+  static?: boolean;
 }) {
+  const destW = dest ? dest.length * 4.1 + 10 : 0;
   return (
     <g
-      className={`fan${thief ? " thief" : ""}${onClick ? " tappable" : ""}`}
-      style={{ transform: `translate(${p.x}px, ${p.y}px)` }}
+      ref={gref}
+      className={`fan${thief ? " thief" : ""}${onClick ? " tappable" : ""}${dest ? " walking" : ""}`}
       onClick={(e) => {
+        if (!onClick) return;
         e.stopPropagation();
-        onClick?.();
+        onClick();
       }}
     >
-      <title>{name}</title>
+      {!isStatic && <title>{name}</title>}
       <g className={onStage ? "bob" : undefined} style={onStage ? { animationDelay: `${(name.length % 5) * -0.23}s` } : undefined}>
-        <circle r={14} className="hit" />
+        <circle r={14} cy={3} className="hit" />
         {selected && <circle r={15.5} className="selRing" />}
         {player && <circle r={14} className="playerRing" />}
-        <circle
-          r={11}
-          className={`avatar${ring ? "" : " noBand"}`}
-          style={ring ? { stroke: keyHex(ring) } : undefined}
-        />
+        <circle r={11} className={`avatar${ring ? "" : " noBand"}`} style={ring ? { stroke: keyHex(ring) } : undefined} />
         <text className="emoji" textAnchor="middle" dy={4.6} fontSize={13}>
           {emoji}
         </text>
@@ -492,28 +607,41 @@ const Fan = memo(function Fan({
           </text>
         )}
         {targeted && (
-          <text className="emoji badge" x={-16} y={12} fontSize={8}>
+          <text className="emoji badge" x={-16} y={8} fontSize={8}>
             🎯
           </text>
         )}
         {pending && (
-          <text className="emoji badge" x={9} y={12} fontSize={7.5}>
+          <text className="emoji badge" x={8} y={9} fontSize={7.5}>
             ⏳
           </text>
         )}
         {turnedAway && (
-          <g className="xflash">
+          <g className={isStatic ? "xflash still" : "xflash"}>
             <circle r={11} />
             <text textAnchor="middle" dy={4.5}>
               ✗
             </text>
           </g>
         )}
-        {player && (
-          <g className="youTag" transform="translate(0,14)">
-            <rect x={-11} y={-4.5} width={22} height={9} rx={4.5} />
-            <text textAnchor="middle" dy={2.6}>
-              YOU
+        {label &&
+          (player ? (
+            <g className="youTag" transform="translate(0,18)">
+              <rect x={-10} y={-4.5} width={20} height={9} rx={4.5} />
+              <text textAnchor="middle" dy={2.6}>
+                YOU
+              </text>
+            </g>
+          ) : (
+            <text className="fanName" textAnchor="middle" y={20.5}>
+              {label}
+            </text>
+          ))}
+        {dest && (
+          <g className="destTag" transform="translate(15,-6)">
+            <rect x={0} y={-6} width={destW} height={12} rx={6} />
+            <text x={5} y={2.6}>
+              {dest}
             </text>
           </g>
         )}

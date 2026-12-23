@@ -42,8 +42,12 @@ export function describe(e: LogEvent, c: DescribeCtx): Described | null {
       return { icon: "🎪", text: `The festival opened (seed ${e.seed})`, tone: "info" };
     case "player_joined":
       return { icon: "👋", text: `${who} joined the festival in ${r}`, tone: "info" };
-    case "travel":
-      return { icon: "🚶", text: `${who} walked from ${e.from} to ${e.to}`, tone: "info" };
+    case "travel_start":
+      return { icon: "🚶", text: `${who} is walking to ${e.to}${e.reason ? ` ${e.reason}` : ""}`, tone: "info" };
+    case "fan_arrived": {
+      const favs = Array.isArray(e.favourites) ? (e.favourites as string[]).join(", ") : "";
+      return { icon: "🎪", text: `${who} arrived in ${r}${favs ? `. Favourites: ${favs}` : ""}`, tone: "info" };
+    }
     case "login_ok":
       return { icon: "🎟️", text: `${who} logged in at the ${r} booth`, tone: "good" };
     case "login_denied":
@@ -139,29 +143,9 @@ export function describe(e: LogEvent, c: DescribeCtx): Described | null {
   }
 }
 
-/** Fan status strings from the engine, as sentences. */
+/** Fan status sentences come from the engine; only gate reasons get friendlier words. */
 export function humanStatus(s: string): string {
-  let m: RegExpMatchArray | null;
-  if ((m = s.match(/^dancing at (\w+) (main|vip)$/))) return `Dancing at the ${m[1]} ${STAGE(m[2])} stage`;
-  if ((m = s.match(/^entering (main|vip)$/))) return `Heading into the ${STAGE(m[1])} stage`;
-  if ((m = s.match(/^retrying (\w+)$/))) {
-    const what = m[1] === "Login" ? "log in" : m[1] === "Refresh" ? "swap" : "get in";
-    return `No reply yet, trying to ${what} again`;
-  }
-  if ((m = s.match(/^turned away: (.+)$/))) return `Turned away at the gate: ${REJECT_REASON[m[1]] ?? m[1]}`;
-  if ((m = s.match(/^arrived in (\w+)$/))) return `Just arrived in ${m[1]}`;
-  if (s.startsWith("banned (")) return "Refused at the booth: banned";
-  const map: Record<string, string> = {
-    arriving: "Arriving at the festival",
-    "just arrived": "Just arrived. Log in at the booth",
-    "logging in": "Logging in at the booth",
-    "swapping voucher": "Swapping a voucher at the booth",
-    "gave up waiting": "Gave up waiting for a reply",
-    "no wristband": "Has no wristband",
-    partying: "Partying in the crowd",
-    "locked out, logging in again": "Locked out, will log in again",
-    banned: "Banned",
-    "voucher unknown here": "Voucher not recognised here",
-  };
-  return map[s] ?? s.charAt(0).toUpperCase() + s.slice(1);
+  const m = s.match(/^(Turned away at the \w+ gate): (.+)$/);
+  if (m) return `${m[1]}: ${REJECT_REASON[m[2]] ?? m[2]}`;
+  return s;
 }
