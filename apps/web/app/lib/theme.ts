@@ -14,18 +14,18 @@ export const KEY_HEX: Record<string, string> = {
   teal: "#2fe0cf",
 };
 
-export const keyHex = (kid?: string) => (kid ? KEY_HEX[kid] ?? "#9b93c9" : "#5d5689");
+export const keyHex = (kid?: string) => (kid ? KEY_HEX[kid] ?? "#9aa6ae" : "#5b666d");
 
 /** One palette for everything that moves on the map. */
 export type DotKind = "req" | "enter" | "sync" | "ok" | "deny" | "admin";
 
 export const DOT_HEX: Record<DotKind, string> = {
   req: "#ffb020",
-  enter: "#22d3ee",
-  sync: "#a78bfa",
+  enter: "#38bdf8",
+  sync: "#e2e8f0",
   ok: "#34d399",
   deny: "#ff4d6d",
-  admin: "#ff5fd2",
+  admin: "#f472b6",
 };
 
 export const LEGEND: { kind: DotKind | "lost"; label: string }[] = [

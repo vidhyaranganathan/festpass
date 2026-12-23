@@ -279,13 +279,13 @@ const Defs = memo(function Defs() {
   return (
     <defs>
       <linearGradient id="venueFill" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stopColor="#1d1646" />
-        <stop offset="1" stopColor="#120d30" />
+        <stop offset="0" stopColor="#20282d" />
+        <stop offset="1" stopColor="#151a1e" />
       </linearGradient>
       <radialGradient id="mainLight" cx="0.5" cy="0" r="1">
-        <stop offset="0" stopColor="#22d3ee" stopOpacity="0.32" />
-        <stop offset="0.7" stopColor="#22d3ee" stopOpacity="0.04" />
-        <stop offset="1" stopColor="#22d3ee" stopOpacity="0" />
+        <stop offset="0" stopColor="#38bdf8" stopOpacity="0.32" />
+        <stop offset="0.7" stopColor="#38bdf8" stopOpacity="0.04" />
+        <stop offset="1" stopColor="#38bdf8" stopOpacity="0" />
       </radialGradient>
       <radialGradient id="vipLight" cx="0.5" cy="0" r="1">
         <stop offset="0" stopColor="#ffcc33" stopOpacity="0.34" />
@@ -293,8 +293,8 @@ const Defs = memo(function Defs() {
         <stop offset="1" stopColor="#ffcc33" stopOpacity="0" />
       </radialGradient>
       <radialGradient id="skyGlow" cx="0.5" cy="0.45" r="0.6">
-        <stop offset="0" stopColor="#3b1f7a" stopOpacity="0.45" />
-        <stop offset="1" stopColor="#3b1f7a" stopOpacity="0" />
+        <stop offset="0" stopColor="#2a3439" stopOpacity="0.45" />
+        <stop offset="1" stopColor="#2a3439" stopOpacity="0" />
       </radialGradient>
       <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
         <feGaussianBlur stdDeviation="3" result="b" />
