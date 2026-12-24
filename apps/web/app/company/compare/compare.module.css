@@ -1,0 +1,129 @@
+.compare {
+  display: grid;
+  gap: 16px;
+}
+.compare h1 {
+  margin: 8px 0 0;
+  font-size: 26px;
+  line-height: 1.2;
+}
+.weather {
+  display: flex;
+  gap: 8px;
+}
+.weather button {
+  flex: 1;
+  max-width: 140px;
+}
+.weather button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: rgba(45, 212, 191, 0.14);
+}
+.key {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-s);
+  color: var(--muted);
+}
+.dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--bad);
+}
+.lanes {
+  display: grid;
+  gap: 12px;
+}
+.lane {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px 16px;
+  align-items: center;
+  align-content: start;
+  padding: 16px;
+  background: var(--surface);
+  border-radius: var(--r-2);
+}
+.lane h2 {
+  font-size: var(--fs-l);
+}
+.lane strong {
+  font-size: 40px;
+  line-height: 1;
+}
+.dots {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 5px;
+  min-height: 46px;
+}
+.dots .dot {
+  animation: appear 0.3s backwards;
+}
+.dots span {
+  font-family: var(--emoji);
+  font-size: 32px;
+  line-height: 1.3;
+}
+.lane p {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--fs-s);
+  color: var(--muted);
+}
+.meter {
+  flex: 1;
+  height: 6px;
+  background: var(--surface-3);
+  border-radius: 3px;
+}
+.meter i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 3px;
+}
+.compare details {
+  font-size: var(--fs-s);
+  color: var(--muted);
+}
+.compare summary {
+  padding: 10px 0;
+  cursor: pointer;
+}
+.compare table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.compare th,
+.compare td {
+  padding: 6px 8px 6px 0;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+@keyframes appear {
+  from {
+    transform: scale(0);
+  }
+}
+@media (min-width: 800px) {
+  .lanes {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .dots {
+    min-height: 100px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dots .dot {
+    animation: none;
+  }
+}

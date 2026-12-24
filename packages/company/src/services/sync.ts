@@ -58,6 +58,7 @@ export function createSync(opts: { office: Office; setup: Setup; disk: Disk; fla
   }
 
   return {
+    inspect: () => ({ cancelsKnown: logins.size + employees.size }),
     tick(ctx) {
       if (!careful) return;
       applyLocally(ctx);

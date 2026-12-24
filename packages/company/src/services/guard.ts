@@ -27,7 +27,11 @@ export function createGuard(opts: { office: Office; setup: Setup; reportTo: Addr
     return fresh(opts.office) && OFFICES.some((o) => o !== opts.office && fresh(o));
   }
 
+  const locked = (now: number) =>
+    opts.setup === "check-in" && !opts.flaws.has("never-stops-trusting") && !inTouch(now);
+
   return {
+    inspect: (now) => ({ locked: locked(now) }),
     handle(env, ctx) {
       const m = env.msg;
       if (m.type === "Apply") {
@@ -48,7 +52,7 @@ export function createGuard(opts: { office: Office; setup: Setup; reportTo: Addr
           if (list.employees.includes(badge.employee)) return "employee blocked";
           if (list.logins.includes(badge.loginId)) return "login ended";
         }
-        if (opts.setup === "check-in" && !opts.flaws.has("never-stops-trusting") && !inTouch(now)) return "office out of touch";
+        if (locked(now)) return "office out of touch";
         return undefined;
       };
 

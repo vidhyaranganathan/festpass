@@ -146,6 +146,8 @@ export interface Service {
   handle(env: Envelope, ctx: ServiceCtx): void;
   /** Called every CONFIG.checkInMs. */
   tick?(ctx: ServiceCtx): void;
+  /** Read-only view for the page. */
+  inspect?(now: number): { cancelsKnown?: number; locked?: boolean };
 }
 
 export const CONFIG = {

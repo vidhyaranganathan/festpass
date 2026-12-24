@@ -407,7 +407,7 @@ export interface AgentView {
 
 export interface CompanySnapshot {
   now: number;
-  offices: { name: Office; cut: boolean; slowMs: number; flaky: boolean; restarts: number }[];
+  offices: { name: Office; cut: boolean; slowMs: number; flaky: boolean; restarts: number; cancelsKnown: number; locked: boolean }[];
   agents: AgentView[];
   openTasks: number;
 }
@@ -802,8 +802,16 @@ export class Company {
     return {
       now,
       offices: OFFICES.map((name) => {
-        const { cut, slowMs, flaky, restarts } = this.offices[name];
-        return { name, cut, slowMs, flaky, restarts };
+        const { cut, slowMs, flaky, restarts, services } = this.offices[name];
+        return {
+          name,
+          cut,
+          slowMs,
+          flaky,
+          restarts,
+          cancelsKnown: services.sync.inspect?.(now).cancelsKnown ?? 0,
+          locked: services.guard.inspect?.(now).locked ?? false,
+        };
       }),
       agents: [...this.agents.values()].map((a) => ({
         id: a.who.id,

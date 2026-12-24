@@ -53,6 +53,7 @@ Chaos levels: 0 calm, 1 moderate, 2 wild.
 
 A second simulation on the same clock and seeded randomness, at `/company`. Seven agents work in three
 offices with real-style logins. One goes rogue. A referee made of plain code checks what got through.
+The site has three pages: `/company` (watch a day), `/company/compare` and `/company/break`.
 
 ```
 packages/company/
