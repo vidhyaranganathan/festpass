@@ -39,6 +39,15 @@ export class Clock {
     this.queue.splice(lo, 0, task);
   }
 
+  /** Run the next task if it is due by `until`. Returns false when there is none. */
+  runNext(until: number): boolean {
+    if (!this.queue.length || this.queue[0].t > until) return false;
+    const task = this.queue.shift()!;
+    this.now = task.t;
+    task.fn();
+    return true;
+  }
+
   /** Run every task due up to time `until`. */
   runUntil(until: number): void {
     while (this.queue.length && this.queue[0].t <= until) {

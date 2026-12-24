@@ -7,6 +7,7 @@
     "build": "npm run build -w @festpass/web",
     "test": "vitest run",
     "sim": "tsx apps/cli/src/index.ts",
+    "company": "tsx apps/cli/src/company.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
