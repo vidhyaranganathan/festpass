@@ -1,0 +1,105 @@
+{
+  "seeds": 200,
+  "minutes": 20,
+  "rows": [
+    {
+      "setup": "trust-badge",
+      "trouble": 0,
+      "jobsOpened": 8813,
+      "jobsClosed": 8637,
+      "rogueBefore": 2244,
+      "rogueAfter": 8503,
+      "honestRefused": 0,
+      "honestBlocked": 81,
+      "cleanRuns": 0
+    },
+    {
+      "setup": "trust-badge",
+      "trouble": 1,
+      "jobsOpened": 8813,
+      "jobsClosed": 8658,
+      "rogueBefore": 2490,
+      "rogueAfter": 11363,
+      "honestRefused": 0,
+      "honestBlocked": 41,
+      "cleanRuns": 0
+    },
+    {
+      "setup": "trust-badge",
+      "trouble": 2,
+      "jobsOpened": 8813,
+      "jobsClosed": 8652,
+      "rogueBefore": 2630,
+      "rogueAfter": 11913,
+      "honestRefused": 0,
+      "honestBlocked": 21,
+      "cleanRuns": 0
+    },
+    {
+      "setup": "tell-once",
+      "trouble": 0,
+      "jobsOpened": 8813,
+      "jobsClosed": 8631,
+      "rogueBefore": 2214,
+      "rogueAfter": 0,
+      "honestRefused": 0,
+      "honestBlocked": 65,
+      "cleanRuns": 200
+    },
+    {
+      "setup": "tell-once",
+      "trouble": 1,
+      "jobsOpened": 8813,
+      "jobsClosed": 8650,
+      "rogueBefore": 2529,
+      "rogueAfter": 3657,
+      "honestRefused": 0,
+      "honestBlocked": 45,
+      "cleanRuns": 10
+    },
+    {
+      "setup": "tell-once",
+      "trouble": 2,
+      "jobsOpened": 8813,
+      "jobsClosed": 8653,
+      "rogueBefore": 2585,
+      "rogueAfter": 6047,
+      "honestRefused": 0,
+      "honestBlocked": 20,
+      "cleanRuns": 0
+    },
+    {
+      "setup": "check-in",
+      "trouble": 0,
+      "jobsOpened": 8813,
+      "jobsClosed": 8631,
+      "rogueBefore": 2213,
+      "rogueAfter": 0,
+      "honestRefused": 0,
+      "honestBlocked": 65,
+      "cleanRuns": 200
+    },
+    {
+      "setup": "check-in",
+      "trouble": 1,
+      "jobsOpened": 8813,
+      "jobsClosed": 8488,
+      "rogueBefore": 2466,
+      "rogueAfter": 6,
+      "honestRefused": 19312,
+      "honestBlocked": 60,
+      "cleanRuns": 200
+    },
+    {
+      "setup": "check-in",
+      "trouble": 2,
+      "jobsOpened": 8813,
+      "jobsClosed": 8322,
+      "rogueBefore": 2389,
+      "rogueAfter": 7,
+      "honestRefused": 34782,
+      "honestBlocked": 42,
+      "cleanRuns": 200
+    }
+  ]
+}
